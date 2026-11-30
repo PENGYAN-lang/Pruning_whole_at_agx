@@ -1,0 +1,8 @@
+AGX core runtime source bundle
+Commit source: fdc3a3c852b7f39601788d767ee81a669be52730
+Archive parts: core_runtime.part01.tar.zst, core_runtime.part02.tar.zst, core_runtime.part03.tar.zst
+Reassemble: cat core_runtime.part*.tar.zst > core_runtime.tar.zst
+Extract: tar --use-compress-program=zstd -xf core_runtime.tar.zst
+Contents: pruning/local/g38, pruning workflow scripts/config, camera_schedule, GraspGenX graspgenx/scripts/client-server, robot_config_copy.
+Excluded: experiment captures, model weights, virtual environments, generated logs, and binary meshes.
+Head discovery source audited from server: camera_schedule/multi_plant_mission.py; AGX candidate-trunk dual-arm motion remains authoritative.
