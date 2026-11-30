@@ -96,6 +96,15 @@ bash workflow.sh lab-small-plant --coarse-original
 bash workflow.sh lab-small-plant --coarse-fast
 ```
 
+In laboratory mode, `bash workflow.sh four-view` is the dynamic small-plant
+front end. It performs a fresh head-camera framing, selects the visible plant
+and pot, builds the YOLO/MobileSAM/depth-completed plant/pot mask, extends the
+plant envelope to the four view targets, then moves the arms, captures the four
+views, and fuses them. It is not the greenhouse fixed six-view sequence. The
+head framing and mask generation are performed by
+`auto_dual_arm_four_view_2mm.py`; the later coarse/fine, GraspGenX, dual-arm,
+and stow stages remain the AGX workflow.
+
 The two laboratory chassis stages are also exposed directly through
 `workflow.sh`:
 
@@ -152,6 +161,7 @@ GraspGenX and dual-arm motion remain the AGX final implementation.
 cd /mnt/nova_ssd/offline_pruning_from_g32/pruning
 source activate_agx.sh
 bash workflow.sh network-check --require-camera
+# Dynamic laboratory four-view: head framing -> plant/pot mask -> four views.
 bash workflow.sh four-view
 bash workflow.sh coarse
 bash workflow.sh clean-cloud
