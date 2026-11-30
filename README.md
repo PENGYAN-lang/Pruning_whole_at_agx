@@ -47,11 +47,58 @@ bash workflow.sh auto-plant-row-right --plants 8
 bash workflow.sh auto-plant-row-left --plants 8
 ```
 
-The default coarse VLM profile is the original-parameter profile. To select the
-measured accelerated coarse profile for one run, add `--coarse-fast` to the
-coarse or automatic command. To explicitly request the original profile, use
-`--coarse-original`. Fine-stage inference keeps its accuracy-oriented settings
-independent of this coarse-profile switch.
+### Coarse VLM profiles
+
+The profile switch applies only to the six-view coarse VLM stage. It is
+request-local, so it does not change the resident model, fine VLM, GraspGenX,
+TCPs, IK, collision model, stow pose, or cached motion paths.
+
+`--coarse-original` is the accuracy-first/original profile and is the default:
+
+```bash
+bash workflow.sh coarse --coarse-original
+bash workflow.sh auto-plant --coarse-original
+```
+
+It uses coarse-view batch `1`, inference batch `2`, up to `12` predictions,
+relative-score threshold `0.001`, rescue joint-confidence threshold `0.25`,
+and color-jump threshold `0.05`.
+
+`--coarse-fast` is the measured accelerated profile:
+
+```bash
+bash workflow.sh coarse --coarse-fast
+bash workflow.sh auto-plant --coarse-fast
+bash workflow.sh auto-plant --six-view-v2 --coarse-fast
+bash workflow.sh auto-plant --plants 2 --move-between-plants --coarse-fast
+```
+
+It uses coarse-view batch `2`, inference batch `8`, up to `8` predictions,
+relative-score threshold `0.05`, rescue joint-confidence threshold `0.20`,
+and color-jump threshold `0.15`. The accelerated profile reduces coarse-stage
+work; it does not alter the fine-stage accuracy settings. Do not pass both
+profile flags in one command.
+
+The greenhouse workflow uses fixed V1/V2 six-view poses:
+
+```bash
+bash workflow.sh greenhouse-six-view       # greenhouse V1
+bash workflow.sh greenhouse-six-view_v2    # greenhouse V2
+```
+
+The laboratory small-plant workflow first uses head-camera YOLO discovery and
+base approach, then the four-view YOLO/MobileSAM/depth-completion mask planner.
+It does not replace the greenhouse six-view commands and does not replace the
+AGX final candidate-trunk/dual-arm motion code:
+
+```bash
+bash lab_small_plant.sh
+```
+
+After its four-view fusion, the same AGX `coarse`, `clean-cloud`, `dual-plan`,
+`dual-run`, GraspGenX, close/next, and stow stages are used. The head discovery
+and four-view front end is therefore selected by the laboratory wrapper, while
+the cutting pipeline remains the AGX version.
 
 The avoidance workflow is opt-in. It inserts the clean-cloud/environment handoff
 for the camera-motion stages; the normal automatic commands keep the default
