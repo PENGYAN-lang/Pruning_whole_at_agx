@@ -92,8 +92,22 @@ It does not replace the greenhouse six-view commands and does not replace the
 AGX final candidate-trunk/dual-arm motion code:
 
 ```bash
-bash lab_small_plant.sh
+bash workflow.sh lab-small-plant --coarse-original
+bash workflow.sh lab-small-plant --coarse-fast
 ```
+
+The two laboratory chassis stages are also exposed directly through
+`workflow.sh`:
+
+```bash
+bash workflow.sh lab-small-plant-discover SCAN_HEAD_FOR_MULTI_PLANT
+bash workflow.sh lab-small-plant-approach LATEST MOVE_BASE_TO_SELECTED_PLANT
+```
+
+`auto-plant` is the greenhouse fixed-six-view automatic workflow. It does not
+mean the laboratory workflow. Laboratory runs use `lab-small-plant`; its
+`--coarse-original` and `--coarse-fast` flags select the same two coarse VLM
+profiles after the head approach and four-view fusion.
 
 After its four-view fusion, the same AGX `coarse`, `clean-cloud`, `dual-plan`,
 `dual-run`, GraspGenX, close/next, and stow stages are used. The head discovery
