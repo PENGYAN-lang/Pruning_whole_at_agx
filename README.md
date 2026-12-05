@@ -28,6 +28,7 @@ Run the network/camera preflight, then the normal single-plant sequence:
 bash workflow.sh network-check --require-camera
 bash workflow.sh greenhouse-six-view
 bash workflow.sh coarse
+bash workflow.sh dual-plan
 bash workflow.sh dual-run
 ```
 
@@ -49,7 +50,7 @@ bash workflow.sh auto-plant-row-left --plants 8
 
 ### Coarse VLM profiles
 
-The profile switch applies only to the six-view coarse VLM stage. It is
+The profile switch applies to coarse VLM inference after either laboratory four-view or greenhouse six-view fusion. It is
 request-local, so it does not change the resident model, fine VLM, GraspGenX,
 TCPs, IK, collision model, stow pose, or cached motion paths.
 
@@ -86,98 +87,64 @@ bash workflow.sh greenhouse-six-view       # greenhouse V1
 bash workflow.sh greenhouse-six-view_v2    # greenhouse V2
 ```
 
-The laboratory small-plant workflow first uses head-camera YOLO discovery and
-base approach, then the four-view YOLO/MobileSAM/depth-completion mask planner.
-It does not replace the greenhouse six-view commands and does not replace the
-AGX final candidate-trunk/dual-arm motion code:
+## 实验室拍摄：正前方一株，原地左转后第二株
+
+在 AGX 的 `/mnt/nova_ssd/offline_pruning_from_g32/pruning` 目录操作。每个终端先执行 `source activate_agx.sh`。VLM 服务已就绪时直接使用终端二。
+
+```bash
+# 终端一，启动常驻推理服务
+PRUNING_PORT=8766 bash workflow.sh service
+
+# 终端二，两条命令任选一条
+bash workflow.sh lab-small-plant --plants 2 --coarse-original
+bash workflow.sh lab-small-plant --plants 2 --coarse-fast
+```
+
+每株先用头部 YOLO 找覆盖底盘正前方的盆栽，在多个框里优先选中心方位更接近正前方的。摆拍时将目标对准车头，两盆在头部画面中尽量错开。底盘分两段视觉接近，先到约 0.90 m，重新定位后到约 0.55 m，再复测。近处重新取景，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
+
+两档共用同一套 AGX 精定位、GraspGenX、候选腰腿与双臂运动、剪切和收臂。每株调用 `dual-auto-run` 跑完整个队列，可剪的一侧继续，失败侧留记录，自动模式不重拍。当前四视角粗定位明确返回无目标时跳过本株。第一株完成并通过 `travel-stow` 后原地执行一次左转 90°，第二株从头部定位重新开始。第二株结束后收臂停车。单株命令省略 `--plants 2`：
 
 ```bash
 bash workflow.sh lab-small-plant --coarse-original
 bash workflow.sh lab-small-plant --coarse-fast
 ```
 
-In laboratory mode, `bash workflow.sh four-view` is the dynamic small-plant
-front end. It performs a fresh head-camera framing, selects the visible plant
-and pot, builds the YOLO/MobileSAM/depth-completed plant/pot mask, extends the
-plant envelope to the four view targets, then moves the arms, captures the four
-views, and fuses them. It is not the greenhouse fixed six-view sequence. The
-head framing and mask generation are performed by
-`auto_dual_arm_four_view_2mm.py`; the later coarse/fine, GraspGenX, dual-arm,
-and stow stages remain the AGX workflow.
-
-The two laboratory chassis stages are also exposed directly through
-`workflow.sh`:
+**实验室分步命令**（可替代上述自动命令）：
 
 ```bash
+bash workflow.sh network-check --require-camera
+bash workflow.sh travel-stow
 bash workflow.sh lab-small-plant-discover SCAN_HEAD_FOR_MULTI_PLANT
 bash workflow.sh lab-small-plant-approach LATEST MOVE_BASE_TO_SELECTED_PLANT
-```
-
-`auto-plant` is the greenhouse fixed-six-view automatic workflow. It does not
-mean the laboratory workflow. Laboratory runs use `lab-small-plant`; its
-`--coarse-original` and `--coarse-fast` flags select the same two coarse VLM
-profiles after the head approach and four-view fusion.
-
-After its four-view fusion, the same AGX `coarse`, `clean-cloud`, `dual-plan`,
-`dual-run`, GraspGenX, close/next, and stow stages are used. The head discovery
-and four-view front end is therefore selected by the laboratory wrapper, while
-the cutting pipeline remains the AGX version.
-
-The avoidance workflow is opt-in. It inserts the clean-cloud/environment handoff
-for the camera-motion stages; the normal automatic commands keep the default
-non-environment-planning path.
-
-## Laboratory small-plant mode
-
-For the laboratory's smaller plants, the existing head-camera mission helpers
-can be used before the AGX pruning workflow:
-
-```bash
-cd /mnt/nova_ssd/offline_pruning_from_g32/camera_schedule
-source /mnt/nova_ssd/offline_pruning_from_g32/activate_agx.sh
-
-# Head YOLO discovery, choose the nearest visible plant, and save a session.
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-CUDA_VISIBLE_DEVICES="${GPU:-0}" \
-python3 multi_plant_mission.py discover \
-  --confirm SCAN_HEAD_FOR_MULTI_PLANT
-SESSION=$(readlink -f multi_plant_runs/LATEST)
-
-# Move the chassis in two visual/odometry steps. This command only performs
-# the head-discovery approach; it does not replace AGX dual-arm planning.
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-CUDA_VISIBLE_DEVICES="${GPU:-0}" \
-python3 multi_plant_mission.py approach "$SESSION" \
-  --confirm MOVE_BASE_TO_SELECTED_PLANT
-```
-
-After approach, run the AGX small-plant capture and pruning path from the
-`pruning` directory. The four-view head/YOLO/MobileSAM mask planner is exposed
-separately by `camera_schedule/robot_ops.sh four-view-autonomous`; it produces
-the four flange camera targets and fused cloud, while the subsequent fine,
-GraspGenX and dual-arm motion remain the AGX final implementation.
-
-```bash
-cd /mnt/nova_ssd/offline_pruning_from_g32/pruning
-source activate_agx.sh
-bash workflow.sh network-check --require-camera
-# Dynamic laboratory four-view: head framing -> plant/pot mask -> four views.
 bash workflow.sh four-view
-bash workflow.sh coarse
-bash workflow.sh clean-cloud
+# 本株选一个粗定位档位。仅在 coarse 成功且有新目标时继续 dual-plan。
+PRUNING_REQUIRE_FRESH_SIX_VIEW=1 bash workflow.sh coarse --coarse-original
+# PRUNING_REQUIRE_FRESH_SIX_VIEW=1 bash workflow.sh coarse --coarse-fast
 bash workflow.sh dual-plan
-bash workflow.sh dual-run
-# If an operator must close the successful side manually:
-bash workflow.sh close both
-bash workflow.sh dual-next --manual-cut
-bash workflow.sh dual-run
-# Re-run only when the workflow explicitly reports recapture is needed:
-bash workflow.sh dual-run --recapture-all
-bash workflow.sh stow
+bash workflow.sh dual-status
+bash workflow.sh dual-auto-run
+bash workflow.sh travel-stow
+# 仅第一株结束后执行；转完重复 discover 至 travel-stow。
+bash workflow.sh fixed-turn turn-left-90 FIXED_TURN_STANDALONE
 ```
 
-For a complete plant, use `bash workflow.sh auto-plant`. For two laboratory
-plants with the existing AGX chassis transition, use
-`bash workflow.sh auto-plant --plants 2 --move-between-plants`. These commands
-keep the AGX final stow and candidate-trunk/dual-arm motion path; the head
-discovery and small-plant four-view stage are an upstream laboratory option.
+`four-view` 从已接近的植株动态生成四个视角。大棚的固定六视角分别用 `greenhouse-six-view`、`greenhouse-six-view_v2`；大棚自动命令为 `auto-plant`、`auto-plant --six-view-v2`，都支持 `--coarse-original` 和 `--coarse-fast`。实验室两株的换株动作只做一次原地左转，随后依据第二株的视觉距离接近。
+
+人工逐组时以 `dual-run` 执行当前组，用 `dual-status` 查看哪侧到达。可用 `dual-run --recapture` 仅重试失败侧；确认已人工剪切后用 `dual-next --manual-cut` 记录并前进，整组无可剪目标时用 `dual-next --skip-round`。默认自动录像流程直接使用完整队列。需要另存当前粗定位点云的清理结果时，在粗定位成功后执行 `bash workflow.sh clean-cloud`。
+
+仓库若通过解压源码快照安装，请在解压后将当前分支中单独提交的 `pruning/workflow_g38.sh`、`pruning/lab_small_plant.sh`、`pruning/local/g38/lab_plant.py`、`camera_schedule/multi_plant_mission.py`、`camera_schedule/visual_base_step_remote.py` 和 `camera_schedule/autonomous_four_view.py` 放回同名位置。实验室录制使用 AGX SSD 已安装的权重、环境和标定。
+
+大棚 V1 的人工逐组流程如下。V2 将第一条替换为 `bash workflow.sh greenhouse-six-view_v2`。两个终端的初始化与上文相同。
+
+```bash
+bash workflow.sh greenhouse-six-view
+bash workflow.sh coarse --coarse-original  # 也可选 --coarse-fast
+bash workflow.sh dual-plan
+bash workflow.sh dual-status
+GRASPGENX_SAMPLE_CHUNK=512 bash workflow.sh dual-run
+# 实际完成剪切后登记，然后执行下一组
+bash workflow.sh dual-next --manual-cut
+GRASPGENX_SAMPLE_CHUNK=512 bash workflow.sh dual-run
+```
+
+整组跳过时用 `bash workflow.sh dual-next --skip-round` 替代手动剪切登记。手动选择近拍环境避障时，在当前 coarse 成功后执行 `bash workflow.sh clean-cloud`，建队后用 `bash workflow.sh dual-run-avoidance` 执行当前组。`GRASPGENX_SAMPLE_CHUNK=512` 只对该条命令及其子进程指定采样分块大小，省略时使用当前 AGX 配置。

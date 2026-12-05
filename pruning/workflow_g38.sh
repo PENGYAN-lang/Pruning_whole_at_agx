@@ -54,18 +54,8 @@ case "$mode" in
     [[ "$mode" == auto-plant-row-left ]] && row_route=left-first
     exec "$PYTHON_BIN" "$PRUNING_ROOT_ABS/local/g38/automatic_plant.py" "$@" --row-route "$row_route"
     ;;
-  lab-small-plant)
-    # Laboratory path: head discovery/approach, four-view front end, then the
-    # same AGX coarse/fine/GraspGenX/dual-arm/stow path.
-    exec bash "$PRUNING_ROOT_ABS/lab_small_plant.sh" "$@"
-    ;;
-  lab-small-plant-discover)
-    cd "$CAMERA_SCHEDULE_ROOT"
-    exec "$PYTHON_BIN" "$PRUNING_ROOT_ABS/local/g38/log_step.py" lab-small-plant-discover -- bash robot_ops.sh multi-plant-discover "$@"
-    ;;
-  lab-small-plant-approach)
-    cd "$CAMERA_SCHEDULE_ROOT"
-    exec "$PYTHON_BIN" "$PRUNING_ROOT_ABS/local/g38/log_step.py" lab-small-plant-approach -- bash robot_ops.sh multi-plant-approach "$@"
+  lab-small-plant|lab-small-plant-discover|lab-small-plant-approach)
+    exec bash "$PRUNING_ROOT_ABS/lab_small_plant.sh" "$mode" "$@"
     ;;
   fixed-next-plant)
     cd "$CAMERA_SCHEDULE_ROOT"
@@ -452,7 +442,7 @@ case "$mode" in
     elif [ "$mode" = four-view ]; then
       previous_fused=$(model_input_current fused)
       : "${PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG:=37.5}"
-      : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=95.0}"
+      : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=90.0}"
       # Plant point-cloud collision is opt-in while its RobotLib envelope is
       # being calibrated; stale/overgrown clouds must not make valid camera
       # targets appear unreachable.
@@ -547,7 +537,8 @@ case "$mode" in
       --interactive SCHEDULE "$kind" "$side"
     ;;
   *)
-    echo 'Usage: bash workflow.sh auto-plant [--six-view-v2] [--plants N --move-between-plants]|auto-plant-avoidance [--six-view-v2] [--plants N --move-between-plants]|auto-plant-row-right --plants N|auto-plant-row-left --plants N|lab-small-plant [--coarse-fast|--coarse-original]|lab-small-plant-discover TOKEN|lab-small-plant-approach {LATEST|SESSION} TOKEN|fixed-next-plant TOKEN|fixed-turn ACTION TOKEN|row-transition ACTION TOKEN|network-check [--require-camera]|new-plant LABEL|init|check|service|coarse|fine SIDE|grasp SIDE|grasp-preview SIDE [--port PORT]|preview|clean-cloud|stow|four-view|greenhouse-six-plan|greenhouse-six-view|greenhouse-six-view_v2|capture SIDE|move-camera SIDE|move-grasp SIDE|open SIDE|close SIDE|dual-plan|dual-preflight|dual-status|dual-run|dual-run-avoidance|dual-auto-run|dual-auto-run-avoidance|dual-next [--skip-round|--manual-cut]'
+    echo 'Usage: bash workflow.sh auto-plant [--six-view-v2] [--plants N --move-between-plants]|auto-plant-avoidance [--six-view-v2] [--plants N --move-between-plants]|auto-plant-row-right --plants N|auto-plant-row-left --plants N|fixed-next-plant TOKEN|fixed-turn ACTION TOKEN|row-transition ACTION TOKEN|network-check [--require-camera]|new-plant LABEL|init|check|service|coarse|fine SIDE|grasp SIDE|grasp-preview SIDE [--port PORT]|preview|clean-cloud|stow|four-view|greenhouse-six-plan|greenhouse-six-view|greenhouse-six-view_v2|capture SIDE|move-camera SIDE|move-grasp SIDE|open SIDE|close SIDE|dual-plan|dual-preflight|dual-status|dual-run|dual-run-avoidance|dual-auto-run|dual-auto-run-avoidance|dual-next [--skip-round|--manual-cut]'
+    echo 'Lab: lab-small-plant [--plants 1|2] [--coarse-original|--coarse-fast] | lab-small-plant-discover SCAN_HEAD_FOR_MULTI_PLANT | lab-small-plant-approach LATEST MOVE_BASE_TO_SELECTED_PLANT'
     echo 'SIDE: left|right|both; both processes assigned left/right branches as one pair. Motion also accepts --plan-only.'
     echo 'Coarse and all auto-plant commands: --coarse-fast for accelerated coarse; --coarse-original for original parameters (default). Fine is unchanged by this switch.'
     echo 'Select physical GPUs with PRUNING_GPU and GRASPGENX_GPUS; each must have free memory.'
