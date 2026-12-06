@@ -100,7 +100,7 @@ bash workflow.sh lab-small-plant --plants 2 --coarse-original
 bash workflow.sh lab-small-plant --plants 2 --coarse-fast
 ```
 
-每株先用头部 YOLO 找覆盖底盘正前方的盆栽，在多个框里优先选中心方位更接近正前方的。摆拍时将目标对准车头，两盆在头部画面中尽量错开。底盘分两段视觉接近，先到约 0.90 m，重新定位后到约 0.55 m，再复测。近处重新取景，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
+每株先用头部 YOLO 检测盆栽，按服务器原版综合评分择优：检测置信度加上框面积占比奖励，再扣除水平和竖直偏心角。若拍摄时希望只在覆盖车头正前方的检测框中选最居中的，可在实验室命令前加 `AGX_LAB_FRONT_PLANT=1`。摆拍时将目标对准车头，两盆在头部画面中尽量错开。底盘分两段视觉接近，先到约 0.90 m，重新定位后到约 0.55 m，再复测。近处重新取景，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
 
 两档共用同一套 AGX 精定位、GraspGenX、候选腰腿与双臂运动、剪切和收臂。每株调用 `dual-auto-run` 跑完整个队列，可剪的一侧继续，失败侧留记录，自动模式不重拍。当前四视角粗定位明确返回无目标时跳过本株。第一株完成并通过 `travel-stow` 后原地执行一次左转 90°，第二株从头部定位重新开始。第二株结束后收臂停车。单株命令省略 `--plants 2`：
 
@@ -132,7 +132,7 @@ bash workflow.sh fixed-turn turn-left-90 FIXED_TURN_STANDALONE
 
 人工逐组时以 `dual-run` 执行当前组，用 `dual-status` 查看哪侧到达。可用 `dual-run --recapture` 仅重试失败侧；确认已人工剪切后用 `dual-next --manual-cut` 记录并前进，整组无可剪目标时用 `dual-next --skip-round`。默认自动录像流程直接使用完整队列。需要另存当前粗定位点云的清理结果时，在粗定位成功后执行 `bash workflow.sh clean-cloud`。
 
-仓库若通过解压源码快照安装，请在解压后将当前分支中单独提交的 `pruning/workflow_g38.sh`、`pruning/lab_small_plant.sh`、`pruning/local/g38/lab_plant.py`、`camera_schedule/multi_plant_mission.py`、`camera_schedule/visual_base_step_remote.py` 和 `camera_schedule/autonomous_four_view.py` 放回同名位置。实验室录制使用 AGX SSD 已安装的权重、环境和标定。
+仓库若通过解压源码快照安装，请在解压后将当前分支中单独提交的 `pruning/workflow_g38.sh`、`pruning/lab_small_plant.sh`、`pruning/local/g38/lab_plant.py`、`camera_schedule/multi_plant_mission.py`、`camera_schedule/visual_base_step_remote.py` 、`camera_schedule/autonomous_four_view.py` 和 `camera_schedule/robot_ops.sh` 放回同名位置。实验室录制使用 AGX SSD 已安装的权重、环境和标定。
 
 大棚 V1 的人工逐组流程如下。V2 将第一条替换为 `bash workflow.sh greenhouse-six-view_v2`。两个终端的初始化与上文相同。
 

@@ -95,7 +95,7 @@ def remote_visual_step(target, standoff, max_travel, go=False, timeout=90.0):
     if go:
         arguments += ["--go", "--confirm", VISUAL_STEP_CONFIRM]
     helper = "visual_base_step_remote.py"
-    if os.environ.get("AGX_LAB_FRONT_PLANT") == "1":
+    if os.environ.get("AGX_LAB_TRAVEL") == "1":
         helper = "lab_visual_base_step_remote.py"
         arguments.append("--agx-travel")
     command = (f"cd {shlex.quote(REMOTE)} && timeout {int(timeout)} "

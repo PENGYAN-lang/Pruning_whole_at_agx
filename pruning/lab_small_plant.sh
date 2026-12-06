@@ -5,8 +5,7 @@ set -u
 mode=${1:-lab-small-plant}
 shift || true
 camera=$CAMERA_SCHEDULE_ROOT
-export AGX_LAB_FRONT_PLANT=1
-export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
+export AGX_LAB_TRAVEL=1
 case "$mode" in
   lab-small-plant)
     exec "$PYTHON_BIN" "$PRUNING_ROOT/local/g38/lab_plant.py" "$@"
@@ -30,5 +29,6 @@ case "$mode" in
     ;;
   *) exit 2 ;;
 esac
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:False
 exec "$PYTHON_BIN" "$PRUNING_ROOT/local/g38/log_step.py" "$mode" -- \
   "$PYTHON_BIN" "$camera/multi_plant_mission.py" "$@" --aim "$AIM_URL"
