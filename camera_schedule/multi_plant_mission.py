@@ -485,6 +485,13 @@ def target_after_step(step):
     return [*xy.tolist(), target[2]]
 
 
+def aim_head_yaw(yaw):
+    pitch, current_yaw = four.remote_head_json(["status"])["head_before_pitch_yaw_rad"]
+    if abs(yaw - current_yaw) > math.radians(3):
+        four.remote_head_json(["move", f"{pitch:.8f}", f"{yaw:.8f}",
+                               "--go", "--confirm", four.HEAD_CONFIRM])
+
+
 def approach(args):
     if args.confirm != MOVE_CONFIRM:
         raise SystemExit(f"required: --confirm {MOVE_CONFIRM}")
@@ -526,8 +533,10 @@ def approach(args):
     detector = load_detector(ROOT / "yolov8s-world.pt")
     if phase == "coarse_step_complete_requires_refine":
         print("第一段已抱闸，重新头部FFS定位。", flush=True)
-        refined = acquire_visual_target(args.aim, session / "refine_1", detector,
-                                        target_after_step(first) if lab_travel else None)
+        expected = target_after_step(first) if lab_travel else None
+        if expected is not None:
+            aim_head_yaw(math.atan2(expected[1], expected[0]))
+        refined = acquire_visual_target(args.aim, session / "refine_1", detector, expected)
         refined_xyz = [float(v) for v in refined["target_base_xyz"]]
         refined_range = math.hypot(refined_xyz[0], refined_xyz[1])
         if (first["travelled_odom_m"] >= .08
@@ -560,11 +569,7 @@ def approach(args):
         verify_dir = session / f"verify_2_retry_{time.time_ns()}"
     expected = target_after_step(last) if lab_travel else None
     if expected is not None:
-        pitch, yaw = four.remote_head_json(["status"])["head_before_pitch_yaw_rad"]
-        bearing = math.atan2(expected[1], expected[0])
-        if abs(bearing - yaw) > math.radians(3):
-            four.remote_head_json(["move", f"{pitch:.8f}", f"{bearing:.8f}",
-                                   "--go", "--confirm", four.HEAD_CONFIRM])
+        aim_head_yaw(0.0)
     final_target = acquire_visual_target(args.aim, verify_dir, detector, expected)
     final_xyz = [float(v) for v in final_target["target_base_xyz"]]
     final_range = math.hypot(final_xyz[0], final_xyz[1])
