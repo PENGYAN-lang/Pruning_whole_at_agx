@@ -15,7 +15,7 @@ def prune_plant(profile):
     run_workflow("lab-small-plant-discover", "SCAN_HEAD_FOR_MULTI_PLANT")
     session = (camera / "multi_plant_runs/LATEST").resolve(strict=True)
     run_workflow("lab-small-plant-approach", str(session), "MOVE_BASE_TO_SELECTED_PLANT")
-    run_workflow("four-view")
+    run_workflow("four-view", str(session))
     capture = Path((STATE_ROOT / "latest_four_view.txt").read_text().strip()).resolve(strict=True)
     os.environ["PRUNING_COARSE_SOURCE"] = str(capture)
     try:

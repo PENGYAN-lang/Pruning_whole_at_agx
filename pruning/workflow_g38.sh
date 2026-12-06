@@ -447,13 +447,11 @@ case "$mode" in
       # being calibrated; stale/overgrown clouds must not make valid camera
       # targets appear unreachable.
       : "${PRE_CAMERA_USE_ENVIRONMENT:=0}"
-      : "${PRE_CAMERA_PLANNING_MODE:=whole_body_cached}"
-      # Keep the original whole-body planner, but execute its checked path
-      # through the high-frequency servoJ sender.  The old stream mode sends
-      # sparse full-body position waypoints and is visibly stop/go.
+      export PRE_CAMERA_PLANNING_MODE=trunk_candidates
       : "${PRE_CAMERA_EXECUTION_MODE:=servoj}"
       : "${PRE_CAMERA_SERVOJ_BODY_MODE:=synchronized}"
-      : "${PRE_CAMERA_SERVOJ_HZ:=50}"
+      : "${PRE_CAMERA_SERVOJ_HZ:=100}"
+      export LAB_FOUR_VIEW_SESSION="${1:-}"
       : "${PRE_CAMERA_SERVOJ_MAX_SPEED:=0.20}"
       : "${PRE_CAMERA_JOINT_SPEED:=0.20}"
       export PRE_CAMERA_EXECUTION_MODE PRE_CAMERA_SERVOJ_BODY_MODE PRE_CAMERA_SERVOJ_HZ PRE_CAMERA_SERVOJ_MAX_SPEED PRE_CAMERA_JOINT_SPEED

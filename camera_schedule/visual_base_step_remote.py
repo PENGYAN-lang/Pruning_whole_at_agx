@@ -187,8 +187,9 @@ def main():
         raise RuntimeError(f"visual target range outside [.42,3.2]m: {distance:.3f}m")
     if abs(bearing) > math.radians(42):
         raise RuntimeError(f"visual target bearing too large: {math.degrees(bearing):.2f}deg")
-    if not .50 <= args.standoff <= 1.00:
-        raise RuntimeError("standoff outside [.50,1.00]m")
+    min_standoff = .46 if args.agx_travel else .50
+    if not min_standoff <= args.standoff <= 1.00:
+        raise RuntimeError(f"standoff outside [{min_standoff:.2f},1.00]m")
     if not .05 <= args.max_travel <= 1.30:
         raise RuntimeError("max-travel outside [.05,1.30]m")
     travel = min(max(0.0, distance - args.standoff), args.max_travel)

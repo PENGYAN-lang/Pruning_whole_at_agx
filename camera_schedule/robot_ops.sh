@@ -633,10 +633,12 @@ EOF
     wait_for_camera_service
     wait_for_hand_rgb
     echo "[1/3] 头部定位并生成四个法兰目标" >&2
+    head_args=(--frame-head --head-confirm FRAME_HEAD_FOR_PLANT)
+    if [[ -n "${LAB_FOUR_VIEW_SESSION:-}" ]]; then head_args=(); fi
     PYTORCH_CUDA_ALLOC_CONF="$head_alloc_conf" \
       "$PYTHON_BIN" "$HERE/auto_dual_arm_four_view_2mm.py" plan \
         --aim "${AIM_URL:-http://${CORAL_X86_WIRED_HOST}:8796}" \
-        --frame-head --head-confirm FRAME_HEAD_FOR_PLANT
+        "${head_args[@]}"
     AUTO_SESSION=$(readlink -f "$HERE/auto_four_view_2mm_runs/LATEST")
     # Switch only the wrist capture endpoint after head localization.  The
     # stable 8796 service remains responsible for the head shot.

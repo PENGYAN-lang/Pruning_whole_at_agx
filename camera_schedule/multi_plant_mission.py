@@ -425,7 +425,7 @@ def discover(args):
     publish_latest(session)
     print(f"MULTI_PLANT_SESSION={session}")
     print(f"远目标距离 {preview['target_range_m']:.2f}m；"
-          "执行时先到0.90m，复测后再到0.55m。")
+          "实验室目标距离为0.46m，较远时先到0.90m并复测。")
     print("本步骤只移动头部并拍照，底盘和双臂未动。")
 
 
@@ -493,7 +493,7 @@ def approach(args):
         state["state"] = "coarse_step_in_progress"
         write_json(state_path, state)
         single = lab_travel and initial_range <= .90
-        first = remote_visual_step(initial, standoff=.55 if single else .90, max_travel=1.25,
+        first = remote_visual_step(initial, standoff=.46 if single else .90, max_travel=1.25,
                                    go=True, timeout=120)
         write_json(session / "visual_step_1.json", first)
         if single:
@@ -531,7 +531,7 @@ def approach(args):
     if phase == "refined_target_ready":
         state["state"] = "fine_step_in_progress"
         write_json(state_path, state)
-        second = remote_visual_step(refined_xyz, standoff=.55, max_travel=.65,
+        second = remote_visual_step(refined_xyz, standoff=.46 if lab_travel else .55, max_travel=.65,
                                     go=True, timeout=90)
         write_json(session / "visual_step_2.json", second)
         state["state"] = "fine_step_complete_requires_verify"
@@ -542,8 +542,14 @@ def approach(args):
     verify_dir = session / "verify_2"
     if (verify_dir / "head_capture").exists():
         verify_dir = session / f"verify_2_retry_{time.time_ns()}"
-    final_target = acquire_visual_target(args.aim, verify_dir, detector,
-                                         target_after_step(last) if lab_travel else None)
+    expected = target_after_step(last) if lab_travel else None
+    if expected is not None:
+        pitch, yaw = four.remote_head_json(["status"])["head_before_pitch_yaw_rad"]
+        bearing = math.atan2(expected[1], expected[0])
+        if abs(bearing - yaw) > math.radians(3):
+            four.remote_head_json(["move", f"{pitch:.8f}", f"{bearing:.8f}",
+                                   "--go", "--confirm", four.HEAD_CONFIRM])
+    final_target = acquire_visual_target(args.aim, verify_dir, detector, expected)
     final_xyz = [float(v) for v in final_target["target_base_xyz"]]
     final_range = math.hypot(final_xyz[0], final_xyz[1])
     if not .42 <= final_range <= .72:
@@ -554,6 +560,7 @@ def approach(args):
     state["coarse_range_before_m"] = initial_range
     state["refined_range_m"] = refined_range
     state["final_verified_range_m"] = final_range
+    state["verified_head_dir"] = str(verify_dir.resolve())
     write_json(state_path, state)
     print(f"无地图视觉闭环到位：{initial_range:.2f} -> "
           f"{refined_range:.2f} -> {final_range:.2f}m。")

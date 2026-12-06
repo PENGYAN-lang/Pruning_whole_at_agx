@@ -100,7 +100,7 @@ bash workflow.sh lab-small-plant --plants 2 --coarse-original
 bash workflow.sh lab-small-plant --plants 2 --coarse-fast
 ```
 
-每株先用头部 YOLO 检测盆栽，按服务器原版综合评分择优：检测置信度加上框面积占比奖励，再扣除水平和竖直偏心角。若拍摄时希望只在覆盖车头正前方的检测框中选最居中的，可在实验室命令前加 `AGX_LAB_FRONT_PLANT=1`。摆拍时将目标对准车头，两盆在头部画面中尽量错开。底盘分两段视觉接近，先到约 0.90 m，重新定位后到约 0.55 m，再复测。近处重新取景，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
+每株先用头部 YOLO 检测盆栽，按服务器原版综合评分择优：检测置信度加上框面积占比奖励，再扣除水平和竖直偏心角。若拍摄时希望只在覆盖车头正前方的检测框中选最居中的，可在实验室命令前加 `AGX_LAB_FRONT_PLANT=1`。摆拍时将目标对准车头，两盆在头部画面中尽量错开。较远时先到约 0.90 m，重新定位后到约 0.46 m。近距离直接一段到约 0.46 m。四视角复用到位复核的同一株和头部 RGB-D，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
 
 两档共用同一套 AGX 精定位、GraspGenX、候选腰腿与双臂运动、剪切和收臂。每株调用 `dual-auto-run` 跑完整个队列，可剪的一侧继续，失败侧留记录，自动模式不重拍。当前四视角粗定位明确返回无目标时跳过本株。第一株完成并通过 `travel-stow` 后原地执行一次左转 90°（与大棚换株共用 86.1° 里程计目标），第二株从头部定位重新开始。第二株结束后收臂停车。单株命令省略 `--plants 2`：
 
@@ -116,7 +116,7 @@ bash workflow.sh network-check --require-camera
 bash workflow.sh travel-stow
 bash workflow.sh lab-small-plant-discover SCAN_HEAD_FOR_MULTI_PLANT
 bash workflow.sh lab-small-plant-approach LATEST MOVE_BASE_TO_SELECTED_PLANT
-bash workflow.sh four-view
+bash workflow.sh four-view "$PWD/../camera_schedule/multi_plant_runs/LATEST"
 # 本株选一个粗定位档位。仅在 coarse 成功且有新目标时继续 dual-plan。
 PRUNING_REQUIRE_FRESH_SIX_VIEW=1 bash workflow.sh coarse --coarse-original
 # PRUNING_REQUIRE_FRESH_SIX_VIEW=1 bash workflow.sh coarse --coarse-fast
