@@ -102,7 +102,7 @@ bash workflow.sh lab-small-plant --plants 2 --coarse-fast
 
 每株先用头部 YOLO 检测盆栽，按服务器原版综合评分择优：检测置信度加上框面积占比奖励，再扣除水平和竖直偏心角。若拍摄时希望只在覆盖车头正前方的检测框中选最居中的，可在实验室命令前加 `AGX_LAB_FRONT_PLANT=1`。摆拍时将目标对准车头，两盆在头部画面中尽量错开。底盘分两段视觉接近，先到约 0.90 m，重新定位后到约 0.55 m，再复测。近处重新取景，用 YOLO、MobileSAM 和深度补全冠层边界，以植株中心向外取四条射线，近侧两个拍摄目标按边缘外 9 cm、侧面两个按 10 cm 生成。腕部拍四张，在 AGX 沿用大棚的先融合后清理模式。
 
-两档共用同一套 AGX 精定位、GraspGenX、候选腰腿与双臂运动、剪切和收臂。每株调用 `dual-auto-run` 跑完整个队列，可剪的一侧继续，失败侧留记录，自动模式不重拍。当前四视角粗定位明确返回无目标时跳过本株。第一株完成并通过 `travel-stow` 后原地执行一次左转 90°，第二株从头部定位重新开始。第二株结束后收臂停车。单株命令省略 `--plants 2`：
+两档共用同一套 AGX 精定位、GraspGenX、候选腰腿与双臂运动、剪切和收臂。每株调用 `dual-auto-run` 跑完整个队列，可剪的一侧继续，失败侧留记录，自动模式不重拍。当前四视角粗定位明确返回无目标时跳过本株。第一株完成并通过 `travel-stow` 后原地执行一次左转 90°（与大棚换株共用 86.1° 里程计目标），第二株从头部定位重新开始。第二株结束后收臂停车。单株命令省略 `--plants 2`：
 
 ```bash
 bash workflow.sh lab-small-plant --coarse-original
@@ -148,3 +148,5 @@ GRASPGENX_SAMPLE_CHUNK=512 bash workflow.sh dual-run
 ```
 
 整组跳过时用 `bash workflow.sh dual-next --skip-round` 替代手动剪切登记。手动选择近拍环境避障时，在当前 coarse 成功后执行 `bash workflow.sh clean-cloud`，建队后用 `bash workflow.sh dual-run-avoidance` 执行当前组。`GRASPGENX_SAMPLE_CHUNK=512` 只对该条命令及其子进程指定采样分块大小，省略时使用当前 AGX 配置。
+
+实验室只检查刀口位姿时，在 `dual-plan` 后逐组执行 `bash workflow.sh dual-run`、`bash workflow.sh dual-status`，看完运行 `bash workflow.sh dual-next --inspect-only`。这会保留照片和位姿，登记本组未剪，推进一组。队列结束后执行 `travel-stow`。检查期间勿运行 `dual-auto-run` 或 `close both`。手动换株先确认收臂成功，再运行 `bash workflow.sh fixed-turn turn-left-90 FIXED_TURN_STANDALONE`。重复第二株的发现、接近、四视角和逐组检查。若两株检查后要重新拍摄，请先把机器人摆回第一株起点。解压旧快照时也请同步当前分支的 `camera_schedule/fixed_turn_remote.py` 和 `pruning/local/g38/dual_workflow.py`。
