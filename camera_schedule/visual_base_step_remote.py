@@ -221,29 +221,33 @@ def main():
     brake_request = False
     brake_after = None
     try:
-        if not robot.set_robot_power_on(True):
-            raise RuntimeError("set_robot_power_on(True) rejected")
-        # On this controller build get_robot_power_on() is known to keep
-        # returning (True, False) even after a successful takeover.  The
-        # project handoff explicitly forbids gating motion on that readback.
-        # Give the accepted power request the same settling time used by the
-        # proven arm takeover path, then verify the chassis' own enable state.
-        time.sleep(3.0)
-        command(robot, 0.0, 0.0)
-        # Match the engineer-tested ee_pose driver: disable the drivetrain
-        # before changing the brake, then verify both transitions.
-        enabled = robot.get_chassis_enable()
-        if isinstance(enabled, (tuple, list)) and len(enabled) >= 2 \
-                and bool(enabled[0]) and bool(enabled[1]):
-            if not robot.set_chassis_enable(False):
-                raise RuntimeError("failed to disable chassis before release")
-            wait_state(robot, "get_chassis_enable", False)
-        if not robot.set_chassis_brake_on(False):
-            raise RuntimeError("parking brake release rejected")
-        wait_state(robot, "get_chassis_brake_on", False)
-        if not robot.set_chassis_enable(True):
-            raise RuntimeError("set_chassis_enable(True) rejected")
-        wait_state(robot, "get_chassis_enable", True)
+        if args.agx_travel:
+            from lab_agx_travel_profile import prepare_chassis
+            prepare_chassis(robot)
+        else:
+            if not robot.set_robot_power_on(True):
+                raise RuntimeError("set_robot_power_on(True) rejected")
+            # On this controller build get_robot_power_on() is known to keep
+            # returning (True, False) even after a successful takeover.  The
+            # project handoff explicitly forbids gating motion on that readback.
+            # Give the accepted power request the same settling time used by the
+            # proven arm takeover path, then verify the chassis' own enable state.
+            time.sleep(3.0)
+            command(robot, 0.0, 0.0)
+            # Match the engineer-tested ee_pose driver: disable the drivetrain
+            # before changing the brake, then verify both transitions.
+            enabled = robot.get_chassis_enable()
+            if isinstance(enabled, (tuple, list)) and len(enabled) >= 2 \
+                    and bool(enabled[0]) and bool(enabled[1]):
+                if not robot.set_chassis_enable(False):
+                    raise RuntimeError("failed to disable chassis before release")
+                wait_state(robot, "get_chassis_enable", False)
+            if not robot.set_chassis_brake_on(False):
+                raise RuntimeError("parking brake release rejected")
+            wait_state(robot, "get_chassis_brake_on", False)
+            if not robot.set_chassis_enable(True):
+                raise RuntimeError("set_chassis_enable(True) rejected")
+            wait_state(robot, "get_chassis_enable", True)
         turned = rotate(robot, bearing)
         moved = translate(robot, travel)
     finally:

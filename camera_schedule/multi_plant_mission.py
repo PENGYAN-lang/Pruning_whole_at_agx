@@ -278,7 +278,17 @@ def centre_selected(aim, session, selected, detector):
     centre = min(rows, key=lambda row: abs(row["pixel_right_rad"]))
     if abs(centre["pixel_right_rad"]) > math.radians(12):
         raise RuntimeError("selected plant is still too far off-axis after centring")
+    save_selected_box(session, image, centre)
     return centre
+
+
+def save_selected_box(session, image, detection):
+    overlay = image.copy()
+    box = detection["box_xyxy"]
+    cv2.rectangle(overlay, tuple(box[:2]), tuple(box[2:]), (0, 230, 255), 3)
+    cv2.putText(overlay, f"selected {detection['confidence']:.3f}", (box[0], max(24, box[1]-8)),
+                cv2.FONT_HERSHEY_SIMPLEX, .8, (0, 230, 255), 2)
+    cv2.imwrite(str(session / "selected_centred_bbox.jpg"), overlay)
 
 
 def robust_far_target(capture: Path, detector):
