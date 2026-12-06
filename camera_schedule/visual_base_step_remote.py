@@ -183,11 +183,12 @@ def main():
 
     distance = math.hypot(args.x, args.y)
     bearing = math.atan2(args.y, args.x)
-    if not .42 <= distance <= 3.2:
-        raise RuntimeError(f"visual target range outside [.42,3.2]m: {distance:.3f}m")
+    min_range = .38 if args.agx_travel else .42
+    if not min_range <= distance <= 3.2:
+        raise RuntimeError(f"visual target range outside [{min_range:.2f},3.2]m: {distance:.3f}m")
     if abs(bearing) > math.radians(42):
         raise RuntimeError(f"visual target bearing too large: {math.degrees(bearing):.2f}deg")
-    min_standoff = .46 if args.agx_travel else .50
+    min_standoff = .41 if args.agx_travel else .50
     if not min_standoff <= args.standoff <= 1.00:
         raise RuntimeError(f"standoff outside [{min_standoff:.2f},1.00]m")
     if not .05 <= args.max_travel <= 1.30:

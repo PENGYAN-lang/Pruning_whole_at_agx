@@ -291,7 +291,7 @@ def save_selected_box(session, image, detection):
     cv2.imwrite(str(session / "selected_centred_bbox.jpg"), overlay)
 
 
-def robust_far_target(capture: Path, detector, expected=None):
+def robust_far_target(capture: Path, detector, expected=None, front_only=False):
     xyz = np.load(capture / "model" / "xyz.npy", mmap_mode="r")
     image = cv2.imread(str(capture / "rgb_original.png"), cv2.IMREAD_COLOR)
     if image is None or xyz.shape[:2] != image.shape[:2]:
@@ -299,20 +299,28 @@ def robust_far_target(capture: Path, detector, expected=None):
     rows = detections(image, detector)
     if not rows:
         raise RuntimeError("formal FFS capture contains no potted plant")
-    if expected is None:
+    if expected is None and not front_only:
         return far_target_from_box(capture, image, xyz, min(rows, key=lambda row: abs(row["pixel_right_rad"])))
     candidates = []
     for row in rows:
         try:
-            candidates.append(far_target_from_box(capture, image, xyz, row, min_depth=.42))
+            candidates.append(far_target_from_box(capture, image, xyz, row, min_depth=.35))
         except RuntimeError:
             continue
+    if front_only:
+        candidates = [candidate for candidate in candidates
+                      if abs(math.atan2(candidate["target_base_xyz"][1],
+                                        candidate["target_base_xyz"][0])) <= math.radians(10)]
+        if not candidates:
+            raise RuntimeError("正前方 ±10° 内没有有效深度的盆栽，停止接近。")
+        return min(candidates, key=lambda candidate: math.hypot(*candidate["target_base_xyz"][:2]))
+
     def distance(candidate):
         return math.dist(candidate["target_base_xyz"][:2], expected[:2])
     if not candidates:
         raise RuntimeError("no potted plant has usable depth near the odometry target")
     target = min(candidates, key=distance)
-    if distance(target) > .30:
+    if distance(target) > .22:
         raise RuntimeError(f"could not reidentify the original plant: nearest detection differs by {distance(target):.2f}m")
     return target
 
@@ -357,6 +365,7 @@ def far_target_from_box(capture, image, xyz, row, min_depth=.55):
     return {
         "strategy": "far YOLO box + green dominant FFS depth; navigation only",
         "box_xyxy": row["box_xyxy"],
+        "confidence": row["confidence"],
         "depth_support": int(len(points)),
         "depth_q10_q90_m": [float(np.quantile(points[:, 2], .1)),
                              float(np.quantile(points[:, 2], .9))],
@@ -369,7 +378,12 @@ def far_target_from_box(capture, image, xyz, row, min_depth=.55):
 def acquire_visual_target(aim, work: Path, detector, expected=None):
     """Head scan, centre one plant, then obtain a calibrated FFS target."""
     work.mkdir(parents=True, exist_ok=True)
-    if expected is None:
+    front_only = expected is None and os.environ.get("AGX_LAB_TRAVEL") == "1"
+    if front_only:
+        pitch, yaw = four.remote_head_json(["status"])["head_before_pitch_yaw_rad"]
+        if abs(yaw) > math.radians(3):
+            four.remote_head_json(["move", f"{pitch:.8f}", "0", "--go", "--confirm", four.HEAD_CONFIRM])
+    elif expected is None:
         candidates = scan_head(aim, work, detector)
         if not candidates:
             raise RuntimeError("head scan found no potted plant")
@@ -388,7 +402,9 @@ def acquire_visual_target(aim, work: Path, detector, expected=None):
     old.pull_capture(remote_capture["out"], local_capture,
                      work.name + "_head", minimal=False, aim=aim)
     pulled = time.monotonic()
-    target = robust_far_target(local_capture, detector, expected)
+    target = robust_far_target(local_capture, detector, expected, front_only=front_only)
+    if front_only:
+        save_selected_box(work, cv2.imread(str(local_capture / "rgb_original.png")), target)
     print(f"[HEAD_TARGET_TIMING] {work.name}: capture={captured-started:.2f}s "
           f"transfer={pulled-captured:.2f}s inference={time.monotonic()-pulled:.2f}s", flush=True)
     write_json(work / "target.json", target)
@@ -425,7 +441,7 @@ def discover(args):
     publish_latest(session)
     print(f"MULTI_PLANT_SESSION={session}")
     print(f"远目标距离 {preview['target_range_m']:.2f}m；"
-          "实验室目标距离为0.46m，较远时先到0.90m并复测。")
+          "实验室目标距离为0.41m，较远时先到0.90m并复测。")
     print("本步骤只移动头部并拍照，底盘和双臂未动。")
 
 
@@ -493,7 +509,7 @@ def approach(args):
         state["state"] = "coarse_step_in_progress"
         write_json(state_path, state)
         single = lab_travel and initial_range <= .90
-        first = remote_visual_step(initial, standoff=.46 if single else .90, max_travel=1.25,
+        first = remote_visual_step(initial, standoff=.41 if single else .90, max_travel=1.25,
                                    go=True, timeout=120)
         write_json(session / "visual_step_1.json", first)
         if single:
@@ -531,7 +547,7 @@ def approach(args):
     if phase == "refined_target_ready":
         state["state"] = "fine_step_in_progress"
         write_json(state_path, state)
-        second = remote_visual_step(refined_xyz, standoff=.46 if lab_travel else .55, max_travel=.65,
+        second = remote_visual_step(refined_xyz, standoff=.41 if lab_travel else .55, max_travel=.65,
                                     go=True, timeout=90)
         write_json(session / "visual_step_2.json", second)
         state["state"] = "fine_step_complete_requires_verify"
@@ -552,9 +568,10 @@ def approach(args):
     final_target = acquire_visual_target(args.aim, verify_dir, detector, expected)
     final_xyz = [float(v) for v in final_target["target_base_xyz"]]
     final_range = math.hypot(final_xyz[0], final_xyz[1])
-    if not .42 <= final_range <= .72:
+    low, high = (.38, .55) if lab_travel else (.42, .72)
+    if not low <= final_range <= high:
         raise RuntimeError(
-            f"final visual range outside [.42,.72]m: {final_range:.3f}m")
+            f"final visual range outside [{low:.2f},{high:.2f}]m: {final_range:.3f}m")
     state["state"] = "base_arrived_requires_close_relocalization"
     state["base_arrived_unix"] = time.time()
     state["coarse_range_before_m"] = initial_range
