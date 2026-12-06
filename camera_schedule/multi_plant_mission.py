@@ -291,7 +291,7 @@ def save_selected_box(session, image, detection):
     cv2.imwrite(str(session / "selected_centred_bbox.jpg"), overlay)
 
 
-def robust_far_target(capture: Path, detector):
+def robust_far_target(capture: Path, detector, expected=None):
     xyz = np.load(capture / "model" / "xyz.npy", mmap_mode="r")
     image = cv2.imread(str(capture / "rgb_original.png"), cv2.IMREAD_COLOR)
     if image is None or xyz.shape[:2] != image.shape[:2]:
@@ -299,7 +299,25 @@ def robust_far_target(capture: Path, detector):
     rows = detections(image, detector)
     if not rows:
         raise RuntimeError("formal FFS capture contains no potted plant")
-    row = min(rows, key=lambda item: abs(item["pixel_right_rad"]))
+    if expected is None:
+        return far_target_from_box(capture, image, xyz, min(rows, key=lambda row: abs(row["pixel_right_rad"])))
+    candidates = []
+    for row in rows:
+        try:
+            candidates.append(far_target_from_box(capture, image, xyz, row, min_depth=.42))
+        except RuntimeError:
+            continue
+    def distance(candidate):
+        return math.dist(candidate["target_base_xyz"][:2], expected[:2])
+    if not candidates:
+        raise RuntimeError("no potted plant has usable depth near the odometry target")
+    target = min(candidates, key=distance)
+    if distance(target) > .30:
+        raise RuntimeError(f"could not reidentify the original plant: nearest detection differs by {distance(target):.2f}m")
+    return target
+
+
+def far_target_from_box(capture, image, xyz, row, min_depth=.55):
     x0, y0, x1, y1 = row["box_xyxy"]
     hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
     green = ((hsv[..., 0] >= 25) & (hsv[..., 0] <= 105)
@@ -308,11 +326,11 @@ def robust_far_target(capture: Path, detector):
     region[max(0, int(y0+.12*(y1-y0))):min(region.shape[0], int(y0+.90*(y1-y0))),
            max(0, int(x0+.10*(x1-x0))):min(region.shape[1], int(x0+.90*(x1-x0)))] = True
     valid = (region & green & np.isfinite(xyz).all(axis=2)
-             & (xyz[..., 2] >= .55) & (xyz[..., 2] <= 4.5))
+             & (xyz[..., 2] >= min_depth) & (xyz[..., 2] <= 4.5))
     z = np.asarray(xyz[..., 2][valid], float)
     if len(z) < 80:
         raise RuntimeError(f"far FFS has only {len(z)} valid green plant depths")
-    bins = np.arange(.50, 4.56, .05)
+    bins = np.arange(min_depth - .05, 4.56, .05)
     hist, edges = np.histogram(z, bins=bins)
     peak = int(np.argmax(hist))
     centre_z = .5*(edges[peak]+edges[peak+1])
@@ -348,25 +366,31 @@ def robust_far_target(capture: Path, detector):
     }
 
 
-def acquire_visual_target(aim, work: Path, detector):
+def acquire_visual_target(aim, work: Path, detector, expected=None):
     """Head scan, centre one plant, then obtain a calibrated FFS target."""
     work.mkdir(parents=True, exist_ok=True)
-    candidates = scan_head(aim, work, detector)
-    if not candidates:
-        raise RuntimeError("head scan found no potted plant")
-    if os.environ.get("AGX_LAB_FRONT_PLANT") == "1":
-        selected = min(candidates, key=lambda row: (abs(row["bearing_base_rad"]), -row["score"]))
-    else:
-        selected = max(candidates, key=lambda row: row["score"])
-    centred = centre_selected(aim, work, selected, detector)
-    write_json(work / "scan.json", {
-        "candidates": candidates, "selected": selected, "centred": centred,
-    })
+    if expected is None:
+        candidates = scan_head(aim, work, detector)
+        if not candidates:
+            raise RuntimeError("head scan found no potted plant")
+        if os.environ.get("AGX_LAB_FRONT_PLANT") == "1":
+            selected = min(candidates, key=lambda row: (abs(row["bearing_base_rad"]), -row["score"]))
+        else:
+            selected = max(candidates, key=lambda row: row["score"])
+        centred = centre_selected(aim, work, selected, detector)
+        write_json(work / "scan.json", {
+            "candidates": candidates, "selected": selected, "centred": centred,
+        })
+    started = time.monotonic()
     remote_capture = old.shoot_remote(aim, "head")
+    captured = time.monotonic()
     local_capture = work / "head_capture"
     old.pull_capture(remote_capture["out"], local_capture,
                      work.name + "_head", minimal=False, aim=aim)
-    target = robust_far_target(local_capture, detector)
+    pulled = time.monotonic()
+    target = robust_far_target(local_capture, detector, expected)
+    print(f"[HEAD_TARGET_TIMING] {work.name}: capture={captured-started:.2f}s "
+          f"transfer={pulled-captured:.2f}s inference={time.monotonic()-pulled:.2f}s", flush=True)
     write_json(work / "target.json", target)
     return target
 
@@ -433,6 +457,18 @@ def mark_done(args):
     print(f"已登记完成植株：map_xy={target}；下一轮不会把旧会话当新目标。")
 
 
+def target_after_step(step):
+    def rotation(pose):
+        yaw = 2 * math.atan2(pose[6], pose[3])
+        c, s = math.cos(yaw), math.sin(yaw)
+        return np.array([[c, -s], [s, c]])
+    before, after = step["odom_before"], step["odom_after"]
+    target = step["target_base_xyz"]
+    world = rotation(before) @ target[:2] + before[:2]
+    xy = rotation(after).T @ (world - after[:2])
+    return [*xy.tolist(), target[2]]
+
+
 def approach(args):
     if args.confirm != MOVE_CONFIRM:
         raise SystemExit(f"required: --confirm {MOVE_CONFIRM}")
@@ -452,13 +488,19 @@ def approach(args):
     initial = [float(v) for v in state["target_base_xyz"]]
     initial_range = float(state.get(
         "coarse_range_before_m", math.hypot(initial[0], initial[1])))
+    lab_travel = os.environ.get("AGX_LAB_TRAVEL") == "1"
     if phase == "visual_planned_not_moved":
         state["state"] = "coarse_step_in_progress"
         write_json(state_path, state)
-        first = remote_visual_step(initial, standoff=.90, max_travel=1.25,
+        single = lab_travel and initial_range <= .90
+        first = remote_visual_step(initial, standoff=.55 if single else .90, max_travel=1.25,
                                    go=True, timeout=120)
         write_json(session / "visual_step_1.json", first)
-        state["state"] = "coarse_step_complete_requires_refine"
+        if single:
+            write_json(session / "visual_step_2.json", first)
+            state["refined_range_m"] = initial_range
+        state["state"] = ("fine_step_complete_requires_verify" if single else
+                          "coarse_step_complete_requires_refine")
         state["coarse_range_before_m"] = initial_range
         write_json(state_path, state)
         phase = state["state"]
@@ -468,7 +510,8 @@ def approach(args):
     detector = load_detector(ROOT / "yolov8s-world.pt")
     if phase == "coarse_step_complete_requires_refine":
         print("第一段已抱闸，重新头部FFS定位。", flush=True)
-        refined = acquire_visual_target(args.aim, session / "refine_1", detector)
+        refined = acquire_visual_target(args.aim, session / "refine_1", detector,
+                                        target_after_step(first) if lab_travel else None)
         refined_xyz = [float(v) for v in refined["target_base_xyz"]]
         refined_range = math.hypot(refined_xyz[0], refined_xyz[1])
         if (first["travelled_odom_m"] >= .08
@@ -495,7 +538,12 @@ def approach(args):
         write_json(state_path, state)
 
     print("第二段已抱闸，验证最终视觉距离。", flush=True)
-    final_target = acquire_visual_target(args.aim, session / "verify_2", detector)
+    last = read_json(session / "visual_step_2.json")
+    verify_dir = session / "verify_2"
+    if (verify_dir / "head_capture").exists():
+        verify_dir = session / f"verify_2_retry_{time.time_ns()}"
+    final_target = acquire_visual_target(args.aim, verify_dir, detector,
+                                         target_after_step(last) if lab_travel else None)
     final_xyz = [float(v) for v in final_target["target_base_xyz"]]
     final_range = math.hypot(final_xyz[0], final_xyz[1])
     if not .42 <= final_range <= .72:
