@@ -485,10 +485,11 @@ def target_after_step(step):
     return [*xy.tolist(), target[2]]
 
 
-def aim_head_yaw(yaw):
+def aim_head_yaw(yaw, minimum_pitch=None):
     pitch, current_yaw = four.remote_head_json(["status"])["head_before_pitch_yaw_rad"]
-    if abs(yaw - current_yaw) > math.radians(3):
-        four.remote_head_json(["move", f"{pitch:.8f}", f"{yaw:.8f}",
+    target_pitch = max(pitch, minimum_pitch) if minimum_pitch is not None else pitch
+    if max(abs(yaw - current_yaw), abs(target_pitch - pitch)) > math.radians(3):
+        four.remote_head_json(["move", f"{target_pitch:.8f}", f"{yaw:.8f}",
                                "--go", "--confirm", four.HEAD_CONFIRM])
 
 
@@ -550,8 +551,9 @@ def approach(args):
         write_json(state_path, state)
         phase = state["state"]
     else:
-        refined_xyz = [float(v) for v in state["refined_target_base_xyz"]]
         refined_range = float(state["refined_range_m"])
+        if phase == "refined_target_ready":
+            refined_xyz = [float(v) for v in state["refined_target_base_xyz"]]
 
     if phase == "refined_target_ready":
         state["state"] = "fine_step_in_progress"
@@ -569,7 +571,7 @@ def approach(args):
         verify_dir = session / f"verify_2_retry_{time.time_ns()}"
     expected = target_after_step(last) if lab_travel else None
     if expected is not None:
-        aim_head_yaw(0.0)
+        aim_head_yaw(0.0, minimum_pitch=math.radians(23))
     final_target = acquire_visual_target(args.aim, verify_dir, detector, expected)
     final_xyz = [float(v) for v in final_target["target_base_xyz"]]
     final_range = math.hypot(final_xyz[0], final_xyz[1])

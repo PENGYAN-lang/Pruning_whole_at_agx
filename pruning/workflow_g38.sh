@@ -452,6 +452,18 @@ case "$mode" in
       : "${PRE_CAMERA_SERVOJ_BODY_MODE:=synchronized}"
       : "${PRE_CAMERA_SERVOJ_HZ:=100}"
       export LAB_FOUR_VIEW_SESSION="${1:-}"
+      if [[ -z "$LAB_FOUR_VIEW_SESSION" && -f multi_plant_runs/LATEST/session.json ]]; then
+        LAB_FOUR_VIEW_SESSION=$(readlink -e multi_plant_runs/LATEST)
+      fi
+      if [[ -n "$LAB_FOUR_VIEW_SESSION" ]]; then
+        "$PYTHON_BIN" -c '
+import json, sys
+from pathlib import Path
+state = json.loads((Path(sys.argv[1]) / "session.json").read_text())
+if state.get("state") != "base_arrived_requires_close_relocalization":
+    sys.exit("先完成本株 lab-small-plant-approach 的到位复核，再运行 four-view。")
+' "$LAB_FOUR_VIEW_SESSION"
+      fi
       export LAB_FOUR_VIEW_TRUNK_EXPANSION=1
       export MOTION_TRUNK_EXPANDED_MAX_CANDIDATES="${LAB_FOUR_VIEW_MAX_TRUNK_CANDIDATES:-104}"
       : "${PRE_CAMERA_SERVOJ_MAX_SPEED:=0.20}"
