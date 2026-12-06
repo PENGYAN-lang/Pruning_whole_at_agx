@@ -223,7 +223,7 @@ def main():
     try:
         if args.agx_travel:
             from lab_agx_travel_profile import prepare_chassis
-            prepare_chassis(robot)
+            prepare_chassis(robot, power_settle_s=3.0)
         else:
             if not robot.set_robot_power_on(True):
                 raise RuntimeError("set_robot_power_on(True) rejected")

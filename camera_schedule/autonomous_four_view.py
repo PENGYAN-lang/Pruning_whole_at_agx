@@ -43,8 +43,8 @@ def validate_candidate_geometry(path: Path) -> None:
     expected = {
         "left_near": (37.5, 0.09, "middle_lower"),
         "right_near": (-37.5, 0.09, "middle_lower"),
-        "left_side": (90.0, 0.10, "middle_upper"),
-        "right_side": (-90.0, 0.10, "middle_upper"),
+        "left_side": (95.0, 0.10, "middle_upper"),
+        "right_side": (-95.0, 0.10, "middle_upper"),
     }
     for label, (angle, clearance, band) in expected.items():
         row = by_label.get(label)
@@ -52,6 +52,10 @@ def validate_candidate_geometry(path: Path) -> None:
             raise RuntimeError(
                 f"stale four-view candidate {path}: {label} angle is not "
                 f"{angle:+.1f} deg; rerun four-view-plan")
+        edge = row.get("plant_edge_distance_from_center_m")
+        radius = row.get("radius_m")
+        if edge is None or radius is None or not abs(float(radius) - float(edge) - clearance) <= 1e-4:
+            raise RuntimeError(f"invalid ray-to-mask edge or clearance for {label}; rerun four-view-plan")
         if abs(float(row.get("requested_edge_clearance_m")) - clearance) > 1e-4:
             raise RuntimeError(
                 f"stale four-view candidate {path}: {label} clearance is not "

@@ -516,7 +516,7 @@ case "$cmd" in
     # The production four-view workflow must not inherit experimental shell
     # overrides (for example side=45 or environment=0) from an old session.
     : "${PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG:=37.5}"
-    : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=90.0}"
+    : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=95.0}"
     : "${PRE_CAMERA_USE_ENVIRONMENT:=1}"
     : "${PRE_CAMERA_PLANNING_MODE:=whole_body}"
     export PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG
@@ -609,7 +609,7 @@ EOF
     fi
     ensure_x86_route
     : "${PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG:=37.5}"
-    : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=90.0}"
+    : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=95.0}"
     : "${PRE_CAMERA_USE_ENVIRONMENT:=1}"
     : "${PRE_CAMERA_PLANNING_MODE:=whole_body}"
     export PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG

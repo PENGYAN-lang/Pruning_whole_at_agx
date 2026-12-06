@@ -442,7 +442,7 @@ case "$mode" in
     elif [ "$mode" = four-view ]; then
       previous_fused=$(model_input_current fused)
       : "${PRE_CAMERA_NEAR_VIEW_AZIMUTH_DEG:=37.5}"
-      : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=90.0}"
+      : "${PRE_CAMERA_SIDE_VIEW_AZIMUTH_DEG:=95.0}"
       # Plant point-cloud collision is opt-in while its RobotLib envelope is
       # being calibrated; stale/overgrown clouds must not make valid camera
       # targets appear unreachable.
